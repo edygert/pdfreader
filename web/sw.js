@@ -46,9 +46,13 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     (async () => {
+      // Only this app's old caches: the origin (and its Cache Storage) is shared
+      // with other apps (epubreader/, scriptures/bible/, scriptures/triple/).
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))
+        keys
+          .filter((k) => k.startsWith("pdfreader-") && k !== CACHE)
+          .map((k) => caches.delete(k))
       );
       await self.clients.claim();
     })()
