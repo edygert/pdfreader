@@ -148,6 +148,15 @@ Those are cache-first, so bump the cache name so the new worker re-caches them:
 - Re-deploy. On the next launch the new worker installs, deletes the old cache, and
   re-fetches the vendored files.
 
+### Shared origin
+
+With path-based hosting, every app on the domain (e.g. `pdfreader/`,
+`epubreader/`, `scriptures/bible/`, `scriptures/triple/`) shares one origin, and
+therefore one Cache Storage. On activation the worker deletes only this app's old
+caches: names that start with `pdfreader-` and differ from the current `CACHE`.
+Other apps' caches are left untouched. Keep the `pdfreader-` prefix when you
+change `CACHE`; a name without it would never be deleted.
+
 ### If an update seems stuck
 
 The service worker only swaps in on a fresh launch, and Chrome re-checks `sw.js` at
