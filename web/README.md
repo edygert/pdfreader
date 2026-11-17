@@ -144,7 +144,7 @@ That's it — because app code is network-first, you do **not** need to touch `s
 Those are cache-first, so bump the cache name so the new worker re-caches them:
 
 - Edit `sw.js` → change `const CACHE = "pdfreader-vN"` to the next number
-  (`v3` → `v4`).
+  (currently `v5` → `v6`).
 - Re-deploy. On the next launch the new worker installs, deletes the old cache, and
   re-fetches the vendored files.
 
