@@ -194,6 +194,7 @@ default). File handling only works once the PWA is installed.
 | Recent files (last 10) | `Shift+O` |
 | Go to page | `:` |
 | Table of contents | `c` |
+| Back after following a link | `Backspace`, `Alt+←` |
 | Next / previous page | `Ctrl-f` / `Ctrl-b` (also Space/PageDown, PageUp, Ctrl-→/←) |
 | First / last page | `gg` / `G` (also Home / End) |
 | Pan | `h` `j` `k` `l`, arrows, touchpad |
@@ -213,6 +214,7 @@ No keyboard required (e.g. on iPad). All gestures act on the page area:
 | Gesture | Action |
 | --- | --- |
 | Tap the center | Show / hide the toolbar |
+| Tap a link | Follow it (internal: go to its page; external: open in a new tab) |
 | Tap the left / right edge | Previous / next page |
 | Swipe ◀ / ▶ | Previous / next page |
 | Pinch in / out | Zoom |

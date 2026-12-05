@@ -47,6 +47,9 @@ function isCopyableText(text) {
   return !(controlRatio > 0.08 || distinctScripts >= 4);
 }
 
+// Named actions a link may carry that map onto existing navigation commands.
+const NAMED_ACTIONS = new Set(["NextPage", "PrevPage", "FirstPage", "LastPage"]);
+
 export class PdfDoc {
   static async open(data) {
     // data: ArrayBuffer. PDF.js may detach it; we keep the parsed doc, not data.
@@ -132,19 +135,97 @@ export class PdfDoc {
     return { copyable: true, container };
   }
 
-  // Resolve a PDF destination (named or explicit) to a 0-based page index.
-  async _destToPage(dest) {
-    if (!dest) return null;
+  // Resolve a PDF destination (named or explicit) to { page, top }: page is a
+  // 0-based index (null if unresolvable); top is the destination's PDF-space y
+  // coordinate when the destination type carries one (/XYZ, /FitH, /FitBH),
+  // otherwise null.
+  async _resolveDest(dest) {
+    const none = { page: null, top: null };
+    if (!dest) return none;
     let explicit = dest;
     if (typeof dest === "string") {
-      explicit = await this._doc.getDestination(dest);
+      try {
+        explicit = await this._doc.getDestination(dest);
+      } catch (_) {
+        return none;
+      }
     }
-    if (!Array.isArray(explicit) || !explicit[0]) return null;
+    if (!Array.isArray(explicit) || !explicit[0]) return none;
+    let page;
     try {
-      return await this._doc.getPageIndex(explicit[0]);
+      const ref = explicit[0];
+      // A destination's page is normally an object reference; some producers
+      // write a bare 0-based page number instead.
+      page = Number.isInteger(ref) ? ref : await this._doc.getPageIndex(ref);
     } catch (_) {
-      return null;
+      return none;
     }
+    const kind = explicit[1] && explicit[1].name;
+    let top = null;
+    if (kind === "XYZ") top = explicit[3];
+    else if (kind === "FitH" || kind === "FitBH") top = explicit[2];
+    if (typeof top !== "number") top = null;
+    return { page, top };
+  }
+
+  // Resolve a PDF destination (named or explicit) to a 0-based page index.
+  async _destToPage(dest) {
+    return (await this._resolveDest(dest)).page;
+  }
+
+  // The page's /Link annotations, positioned for a render() at the same
+  // `scale`/`rotation`. Returns [{ left, top, width, height, url?, page?,
+  // destTop?, action? }] with the rectangle in CSS pixels of the rotated
+  // viewport (so the overlay needs no CSS rotation). Exactly one target kind is
+  // set per entry: url (external), page (+ destTop, PDF-space y or null), or
+  // action (NextPage / PrevPage / FirstPage / LastPage). Links with no target
+  // this reader can follow are omitted.
+  async getLinks(index, scale, rotation = 0) {
+    const page = await this._page(index);
+    const annots = await page.getAnnotations({ intent: "display" });
+    const viewport = page.getViewport({ scale, rotation: page.rotate + rotation });
+    const out = [];
+    for (const a of annots) {
+      if (a.subtype !== "Link" || !a.rect) continue;
+      const [x1, y1, x2, y2] = viewport.convertToViewportRectangle(a.rect);
+      const box = {
+        left: Math.min(x1, x2),
+        top: Math.min(y1, y2),
+        width: Math.abs(x2 - x1),
+        height: Math.abs(y2 - y1),
+      };
+      if (box.width < 1 || box.height < 1) continue;
+      if (a.url) {
+        out.push({ ...box, url: a.url }); // PDF.js has already dropped unsafe schemes
+      } else if (a.dest) {
+        const { page: target, top } = await this._resolveDest(a.dest);
+        if (target != null) out.push({ ...box, page: target, destTop: top });
+      } else if (NAMED_ACTIONS.has(a.action)) {
+        out.push({ ...box, action: a.action });
+      }
+    }
+    return out;
+  }
+
+  // Where to scroll so a destination's PDF-space y coordinate `pdfY` is at the
+  // leading edge of the reading pane, for a render() of page `index` at
+  // `scale`/`rotation`. A destination's y marks the top of its content in the
+  // unrotated page, so the scroll axis and direction follow the total rotation:
+  //   0°   -> { axis: "y", px, fromEnd: false }  content starts at px, downward
+  //   90°  -> { axis: "x", px, fromEnd: true }   content extends leftward of px
+  //   180° -> { axis: "y", px, fromEnd: true }   content extends upward of px
+  //   270° -> { axis: "x", px, fromEnd: false }  content extends rightward of px
+  // fromEnd means the caller aligns px with the far edge of the pane
+  // (scroll = px - pane size) instead of the near edge (scroll = px).
+  async destScroll(index, scale, rotation, pdfY) {
+    const page = await this._page(index);
+    const total = (((page.rotate + rotation) % 360) + 360) % 360;
+    const viewport = page.getViewport({ scale, rotation: total });
+    const [vx, vy] = viewport.convertToViewportPoint(0, pdfY);
+    if (total === 90) return { axis: "x", px: vx, fromEnd: true };
+    if (total === 180) return { axis: "y", px: vy, fromEnd: true };
+    if (total === 270) return { axis: "x", px: vx, fromEnd: false };
+    return { axis: "y", px: vy, fromEnd: false };
   }
 
   // Flatten the document outline (bookmarks) to a list of

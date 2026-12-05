@@ -114,6 +114,29 @@ canvas.hiddenCanvasElement {
   background: rgba(127, 209, 255, 0.4);
 }
 
+/* Link overlay: one absolutely-positioned <a> per PDF /Link annotation, above
+   the text layer. The layer itself ignores the pointer so text selection works
+   everywhere except over the link rectangles. Rectangles come pre-rotated in
+   viewport pixels (pdf.js getLinks), so no rotation transform is needed. */
+#link-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+#link-layer a {
+  position: absolute;
+  display: block;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: pan-x pan-y; /* match #viewport: one-finger pan still works */
+}
+#link-layer a:hover,
+#link-layer a:focus-visible {
+  outline: 1px solid rgba(127, 209, 255, 0.6);
+  outline-offset: 0;
+}
+
 /* Page color themes (global). Applied as a filter on the rendered page, plus a
    matching surround. White = default (no filter). */
 body[data-page-theme="sepia"] #page {

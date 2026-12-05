@@ -22,6 +22,8 @@ per file, and are driven entirely from the keyboard.
 - Fit-to-width / fit-to-height / custom scale; zoom.
 - Pan with `h j k l` / arrows / touchpad.
 - Rotate pages (90° steps), remembered per file.
+- Clickable links (PWA): internal links jump to the target page and position,
+  external URLs open in a new tab; `Backspace` / `Alt+←` returns.
 - Page color theme: white / warm off-white / dark (inverted), remembered globally.
 - Adjustable UI text size, remembered per file.
 - Per-file memory of page, scale, rotation, and text size.
@@ -35,6 +37,7 @@ per file, and are driven entirely from the keyboard.
 | Recent files (last 10) | `Shift+O` |
 | Go to page | `:` |
 | Table of contents | `c` |
+| Back after following a link (PWA) | `Backspace`, `Alt+←` |
 | Next page | `Ctrl-f`, `Ctrl-→`, `Space`, `PageDown` |
 | Previous page | `Ctrl-b`, `Ctrl-←`, `PageUp` |
 | First / last page | `gg` / `G` (also `Home` / `End`) |

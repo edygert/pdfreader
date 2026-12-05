@@ -14,6 +14,7 @@ const viewportEl = document.getElementById("viewport");
 const pageWrapEl = document.getElementById("page-wrap");
 const canvas = document.getElementById("page");
 let textLayerEl = document.getElementById("text-layer");
+const linkLayerEl = document.getElementById("link-layer");
 const statusEl = document.getElementById("status");
 const helpEl = document.getElementById("help");
 const tocEl = document.getElementById("toc");
@@ -38,6 +39,10 @@ let resizeJob = null;
 let uiMsgJob = null;
 let lastVW = 0; // viewport size the current page was last fit against — the
 let lastVH = 0; // ResizeObserver re-renders only when the box actually changes.
+// Positions to return to after following internal links: { page, scrollTop,
+// scrollLeft }, newest last, capped at BACK_MAX entries.
+let backStack = [];
+const BACK_MAX = 50;
 
 // ---------- rendering & scaling ----------
 async function effectiveScale() {
@@ -61,6 +66,7 @@ async function renderCurrent() {
   const seq = ++renderSeq;
   doc.cancel();
   textLayerEl.replaceChildren(); // drop the stale selection layer immediately
+  linkLayerEl.replaceChildren(); // and the stale page's link rectangles
   const scale = await effectiveScale();
   lastScale = scale;
   const dpr = window.devicePixelRatio || 1;
@@ -74,6 +80,92 @@ async function renderCurrent() {
   if (seq !== renderSeq) return; // a newer render superseded this one
   updateStatus();
   await renderTextLayer(seq, scale);
+  await renderLinkLayer(seq, scale);
+}
+
+// Build the clickable link overlay (one <a> per /Link annotation) and swap it
+// in, but only if this is still the latest render. Failure is non-fatal.
+async function renderLinkLayer(seq, scale) {
+  let links;
+  try {
+    links = await doc.getLinks(page, scale, record.rotation || 0);
+  } catch (err) {
+    if (seq === renderSeq) console.error("link layer:", err);
+    return;
+  }
+  if (seq !== renderSeq) return; // superseded while building; discard
+  const frag = document.createDocumentFragment();
+  for (const link of links) {
+    const a = document.createElement("a");
+    a.style.left = `${link.left}px`;
+    a.style.top = `${link.top}px`;
+    a.style.width = `${link.width}px`;
+    a.style.height = `${link.height}px`;
+    if (link.url) {
+      // External: the browser opens it natively, in a new tab/window.
+      a.href = link.url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.title = link.url;
+    } else {
+      a.href = "#";
+      a.title = link.action ? LINK_ACTION_TITLES[link.action] : `Page ${link.page + 1}`;
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        followLink(link);
+      });
+    }
+    frag.appendChild(a);
+  }
+  linkLayerEl.replaceChildren(frag);
+}
+
+const LINK_ACTION_TITLES = {
+  NextPage: "Next page",
+  PrevPage: "Previous page",
+  FirstPage: "First page",
+  LastPage: "Last page",
+};
+
+// Follow an internal link: remember the current position for goBack(), go to
+// the target page, then scroll so the destination's y coordinate (if the
+// destination has one) is at the leading edge of the reading pane.
+async function followLink(link) {
+  if (!doc) return;
+  backStack.push({
+    page,
+    scrollTop: viewportEl.scrollTop,
+    scrollLeft: viewportEl.scrollLeft,
+  });
+  if (backStack.length > BACK_MAX) backStack.shift();
+  if (link.action) {
+    const target = {
+      NextPage: page + 1,
+      PrevPage: page - 1,
+      FirstPage: 0,
+      LastPage: doc.pageCount - 1,
+    }[link.action];
+    await goto(target);
+    return;
+  }
+  await goto(link.page);
+  if (link.destTop == null) return;
+  const pos = await doc.destScroll(page, lastScale, record.rotation || 0, link.destTop);
+  if (pos.axis === "y") {
+    const px = pageWrapEl.offsetTop + pos.px;
+    viewportEl.scrollTop = pos.fromEnd ? px - viewportEl.clientHeight : px;
+  } else {
+    const px = pageWrapEl.offsetLeft + pos.px;
+    viewportEl.scrollLeft = pos.fromEnd ? px - viewportEl.clientWidth : px;
+  }
+}
+
+// Return to the position saved by the most recent followLink().
+async function goBack() {
+  const prev = backStack.pop();
+  if (!prev || !doc) return;
+  await goto(prev.page);
+  viewportEl.scrollTo(prev.scrollLeft, prev.scrollTop);
 }
 
 // Build the selectable text overlay and swap it in, but only if this is still
@@ -445,6 +537,7 @@ async function openFile(file, handle) {
   applyUiScaleVar(uiScale);
   page = Math.min(Math.max(record.page || 0, 0), doc.pageCount - 1);
 
+  backStack = []; // saved positions belong to the previous document
   hintEl.classList.add("hidden");
   document.title = `${file.name} — pdfreader`;
   await renderCurrent();
@@ -532,6 +625,10 @@ function onKeyDown(e) {
     return;
   }
 
+  // Alt+Left (browser-style Back) returns from a followed link. Checked before
+  // the bare ArrowLeft case below, which would otherwise turn the page.
+  if (e.altKey && k === "ArrowLeft") return done(e, goBack);
+
   if (ctrl) {
     if (k === "+" || k === "=") return done(e, uiScaleUp);
     if (k === "-") return done(e, uiScaleDown);
@@ -576,6 +673,7 @@ function onKeyDown(e) {
     case "F1": return done(e, toggleHelp);
     case "q": return done(e, () => window.close());
     case "Escape": return done(e, hideHelp);
+    case "Backspace": return done(e, goBack);
   }
 }
 
@@ -782,6 +880,9 @@ function setupTouch() {
     // Tap: little movement, quick. Edge zones turn pages (when not panning a
     // wide page); the center toggles the toolbar.
     if (!moved && dt < TAP_TIME) {
+      // A tap on a link: leave the synthesized click alone so the <a> follows
+      // the link, and don't also treat the tap as a page turn / toolbar toggle.
+      if (e.target.closest && e.target.closest("#link-layer a")) return;
       const w = viewportEl.clientWidth;
       const x = t.clientX;
       e.preventDefault(); // suppress the synthesized click / ghost tap

@@ -6,6 +6,7 @@ export const SHORTCUTS = [
   ["Recent files", ["Shift O"]],
   ["Go to page", [":"]],
   ["Table of contents", ["c"]],
+  ["Back (after following a link)", ["Backspace", "Alt ←"]],
   ["Next page", ["→", "Ctrl f", "Ctrl →", "Space", "PageDown"]],
   ["Previous page", ["←", "Ctrl b", "Ctrl ←", "PageUp"]],
   ["First page", ["gg", "Home"]],
@@ -27,6 +28,7 @@ export const SHORTCUTS = [
 // the keyboard-free controls.
 export const TOUCH = [
   ["Show / hide toolbar", "Tap the center"],
+  ["Follow a link", "Tap it"],
   ["Turn page", "Tap left / right edge, or swipe ◀ ▶"],
   ["Zoom", "Pinch in / out"],
   ["Pan", "Drag with one finger (when zoomed in)"],
@@ -54,6 +56,7 @@ export function helpHTML() {
     <h2>Touch</h2>
     <table>${touchRows}</table>
     <p class="dim">← → turn pages; ↑ ↓ / hjkl pan when the page is zoomed past the window.
+    Click a link in the PDF to follow it; <kbd>Backspace</kbd> returns.
     Select text with the mouse; <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> <kbd>C</kbd> copies it.
     Press <kbd>?</kbd> or <kbd>Esc</kbd> to close.</p>
   </div>`;
