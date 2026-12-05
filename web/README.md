@@ -92,18 +92,32 @@ argument); region defaults to `us-east-1` and the AWS CLI profile is taken from
    DRY_RUN=1 web/deploy.sh <bucket> <id>           # preview the sync, upload nothing
    ```
 
+   By default the files go under the `pdfreader/` key prefix and the app is
+   served at `/pdfreader/` (see *Path-based hosting* below). To deploy to the
+   bucket root instead, pass an empty prefix **and** confirm it:
+
+   ```bash
+   PDFREADER_PREFIX= PDFREADER_ALLOW_ROOT=1 web/deploy.sh <bucket> <id>
+   ```
+
+   The confirmation is required because the app-shell sync runs with
+   `--delete`: at the root it removes every object in the bucket outside
+   `vendor/` and `icons/`, including other apps' prefixes.
+
    Re-run `deploy.sh` for every release. When you change vendored PDF.js or
    icons, also bump the `CACHE` constant in `sw.js` (see below).
 
 #### Path-based hosting (multiple apps on one domain)
 
 One bucket + one distribution can host many apps, each under its own path
-prefix, e.g. `https://apps.example.com/pdfreader/`. Deploy with
-`PDFREADER_PREFIX` (the app uses relative paths, so it runs fine under a subpath,
-and each app gets its own service-worker scope):
+prefix, e.g. `https://apps.example.com/pdfreader/`. `deploy.sh` uses the
+`pdfreader` prefix by default; set `PDFREADER_PREFIX` to choose another (the app
+uses relative paths, so it runs fine under a subpath, and each app gets its own
+service-worker scope):
 
 ```bash
-PDFREADER_PREFIX=pdfreader web/deploy.sh <bucket> <distribution-id>
+web/deploy.sh <bucket> <distribution-id>                         # -> /pdfreader/
+PDFREADER_PREFIX=otherapp web/deploy.sh <bucket> <distribution-id>  # -> /otherapp/
 ```
 
 This requires one piece of CloudFront config, because an OAC (S3 REST) origin

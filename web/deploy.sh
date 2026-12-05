@@ -18,8 +18,15 @@
 # Config (env overrides, then positional args):
 #   PDFREADER_BUCKET   S3 bucket name                 (required)
 #   PDFREADER_CF_DIST  CloudFront distribution id     (optional; enables invalidation)
-#   PDFREADER_PREFIX   key prefix for path-based hosting, e.g. "pdfreader"
-#                      (optional; default root). Hosts the app at /<prefix>/.
+#   PDFREADER_PREFIX   key prefix for path-based hosting; the app is served at
+#                      /<prefix>/. Default when unset: "pdfreader". Set it to
+#                      the empty string (PDFREADER_PREFIX=) to deploy to the
+#                      bucket root, which also requires PDFREADER_ALLOW_ROOT=1.
+#   PDFREADER_ALLOW_ROOT=1
+#                      confirm a bucket-root deploy. Pass 2 syncs with --delete,
+#                      so at the root it deletes every object in the bucket
+#                      outside vendor/ and icons/, including other apps'
+#                      prefixes. Without this flag an empty prefix is refused.
 #   AWS_REGION         default: us-east-1
 #   AWS_PROFILE        AWS CLI profile (optional; uses default credentials if unset)
 #   DRY_RUN=1          show what would change, upload nothing
@@ -32,8 +39,9 @@ BUCKET="${PDFREADER_BUCKET:-${1:-}}"
 DISTRIBUTION_ID="${PDFREADER_CF_DIST:-${2:-}}"
 REGION="${AWS_REGION:-us-east-1}"
 PROFILE="${AWS_PROFILE:-}"
-# Optional key prefix for path-based hosting (e.g. pdfreader -> /pdfreader/).
-PREFIX="${PDFREADER_PREFIX:-}"
+# Key prefix for path-based hosting (pdfreader -> /pdfreader/). "-" rather than
+# ":-": an unset variable takes the default, an explicitly empty one means root.
+PREFIX="${PDFREADER_PREFIX-pdfreader}"
 PREFIX="${PREFIX#/}" ; PREFIX="${PREFIX%/}"            # strip surrounding slashes
 DEST_SUFFIX="${PREFIX:+$PREFIX/}"                       # "" at root, "pdfreader/" otherwise
 URL_PREFIX="${PREFIX:+/$PREFIX}"                        # "" at root, "/pdfreader" otherwise
@@ -41,6 +49,17 @@ URL_PREFIX="${PREFIX:+/$PREFIX}"                        # "" at root, "/pdfreade
 if [[ -z "$BUCKET" ]]; then
   echo "error: S3 bucket required (pass as \$1 or set PDFREADER_BUCKET)" >&2
   echo "usage: web/deploy.sh <bucket> [cloudfront-distribution-id]" >&2
+  exit 2
+fi
+
+# A root deploy's --delete (pass 2) would prune every object in the bucket
+# outside vendor/ and icons/, including other apps' prefixes. Require an
+# explicit opt-in.
+if [[ -z "$PREFIX" && "${PDFREADER_ALLOW_ROOT:-}" != "1" ]]; then
+  echo "error: empty PDFREADER_PREFIX means deploying to the bucket root, where" >&2
+  echo "       the app-shell sync's --delete removes every object outside" >&2
+  echo "       vendor/ and icons/ (including other apps' prefixes)." >&2
+  echo "       Set PDFREADER_ALLOW_ROOT=1 to confirm, or set PDFREADER_PREFIX." >&2
   exit 2
 fi
 
