@@ -6,6 +6,16 @@
 # After this completes, deploy the files with:
 #   PDFREADER_CF_DIST=<distribution-id> web/deploy.sh <bucket>
 #
+# deploy.sh puts the files under the "pdfreader/" key prefix by default, so the
+# app is served at /pdfreader/. Serving a directory path from this OAC (S3 REST)
+# origin needs a viewer-request CloudFront Function that rewrites ".../" to
+# ".../index.html" and 301-redirects extensionless paths to add a trailing
+# slash. THIS SCRIPT DOES NOT CREATE THAT FUNCTION; create it and associate it
+# with the distribution's default cache behavior yourself (see "Path-based
+# hosting" in web/README.md). Without the function, deploy to the bucket root
+# instead, which DefaultRootObject=index.html serves:
+#   PDFREADER_PREFIX= PDFREADER_ALLOW_ROOT=1 PDFREADER_CF_DIST=<id> web/deploy.sh <bucket>
+#
 # A custom domain is OPTIONAL. Without one you get a working
 # https://<id>.cloudfront.net URL (fine for the PWA: HTTPS, installable, SW).
 # To use a custom domain, first create+validate an ACM cert IN us-east-1
@@ -178,3 +188,8 @@ echo "    CloudFront URL  : https://$DIST_DOMAIN"
 echo
 echo "    A new distribution takes ~5-15 min to finish deploying."
 echo "    Next:  PDFREADER_CF_DIST=$DIST_ID web/deploy.sh $BUCKET"
+echo "           (serves the app at /pdfreader/; needs the directory-index"
+echo "           CloudFront Function, which this script does not create; see"
+echo "           \"Path-based hosting\" in web/README.md)"
+echo "    Or, to serve from the root without that function:"
+echo "           PDFREADER_PREFIX= PDFREADER_ALLOW_ROOT=1 PDFREADER_CF_DIST=$DIST_ID web/deploy.sh $BUCKET"
