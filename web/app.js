@@ -5,6 +5,7 @@ import { PdfDoc } from "./pdf.js";
 import * as state from "./state.js";
 import { FIT_WIDTH, FIT_HEIGHT, CUSTOM } from "./state.js";
 import { CHEATS, helpHTML } from "./shortcuts.js";
+import { compileQuery, findMatches, matchToItemRanges } from "./search.js";
 
 const MARGIN = 4; // px shaved off the viewport in fit modes
 const PAN_STEP = 60; // px per arrow/hjkl pan
@@ -26,6 +27,8 @@ const installEl = document.getElementById("install");
 const toolbarEl = document.getElementById("toolbar");
 const tbPageEl = document.getElementById("tb-page");
 const tbMoreEl = document.getElementById("tb-more");
+const searchLineEl = document.getElementById("search-line");
+const searchInputEl = document.getElementById("search-input");
 
 // ---- session state ----
 let doc = null;
@@ -43,6 +46,15 @@ let lastVH = 0; // ResizeObserver re-renders only when the box actually changes.
 // scrollLeft }, newest last, capped at BACK_MAX entries.
 let backStack = [];
 const BACK_MAX = 50;
+// Vim-style search (see the "search" section): the last pattern and the current
+// match, or null before the first search of a document.
+//   re/pattern: compiled query and the text typed
+//   page/ordinal: current match = findMatches(page)[ordinal]; ordinal -1 = none
+//   hl: highlights shown (vim hlsearch); Esc sets false, n/N set true again
+let search = null;
+let searchSeq = 0; // cancels a page scan superseded by a newer search/step/open
+let curText = null; // { page, textDivs } of the text layer now in the DOM
+let hlDivs = []; // [[span, originalStr]] text-layer spans split for highlights
 
 // ---------- rendering & scaling ----------
 async function effectiveScale() {
@@ -66,6 +78,8 @@ async function renderCurrent() {
   const seq = ++renderSeq;
   doc.cancel();
   textLayerEl.replaceChildren(); // drop the stale selection layer immediately
+  curText = null; // ...and with it any search highlights
+  hlDivs = [];
   linkLayerEl.replaceChildren(); // and the stale page's link rectangles
   const scale = await effectiveScale();
   lastScale = scale;
@@ -184,6 +198,8 @@ async function renderTextLayer(seq, scale) {
   if (seq !== renderSeq) return; // superseded while building; discard
   if (!res.copyable) {
     textLayerEl.replaceChildren(); // no selectable text on this page
+    curText = null;
+    hlDivs = [];
     setNoCopyNotice(true);
     return;
   }
@@ -193,6 +209,9 @@ async function renderTextLayer(seq, scale) {
   built.style.setProperty("--scale-factor", scale);
   textLayerEl.replaceWith(built);
   textLayerEl = built;
+  hlDivs = []; // the previous layer's spans are gone with it
+  curText = { page, textDivs: res.textDivs };
+  if (search && search.hl) await applySearchHighlights();
 }
 
 async function setCustom(factor) {
@@ -281,6 +300,13 @@ function setStatus(text) {
   statusEl.textContent = text;
 }
 
+// Show `text` in the status line for `ms` milliseconds, then restore it.
+function flashStatus(text, ms = 1200) {
+  setStatus(text);
+  clearTimeout(uiMsgJob);
+  uiMsgJob = setTimeout(updateStatus, ms);
+}
+
 function updateStatus() {
   if (!doc) {
     setStatus(`No document open        ${CHEATS}`);
@@ -310,6 +336,211 @@ function toggleHelp() {
 }
 function hideHelp() {
   helpEl.classList.remove("show");
+}
+
+// ---------- search (vim-style: /pattern, n, N) ----------
+// The pattern is a literal, smartcase substring (search.js compileQuery). The
+// whole document is searched, wrapping at either end like vim's wrapscan.
+// Highlights are spans inserted into the text layer, so they inherit its
+// scaling and rotation; pages without copyable text are skipped.
+
+const searchPromptVisible = () => !searchLineEl.hidden;
+
+function openSearchPrompt() {
+  if (!doc) return;
+  statusEl.hidden = true;
+  searchLineEl.hidden = false;
+  searchInputEl.value = "";
+  searchInputEl.focus();
+}
+
+function closeSearchPrompt() {
+  if (searchLineEl.hidden) return;
+  searchLineEl.hidden = true;
+  statusEl.hidden = false;
+  searchInputEl.blur();
+}
+
+// Keys typed in the prompt stay in the prompt: stopPropagation keeps them away
+// from the window-level onKeyDown (e.g. Esc would otherwise clear highlights).
+function onSearchInputKey(e) {
+  e.stopPropagation();
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const pattern = searchInputEl.value;
+    closeSearchPrompt();
+    runSearch(pattern);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    closeSearchPrompt();
+  }
+}
+
+// Scan pages for a match, starting at page `from` and moving `dir` (+1 / -1),
+// wrapping, over all pages at most once. Returns { page, ordinal, count } for
+// the first match (dir +1) or last match (dir -1) on the first page that has
+// one; null if no page matches; undefined if superseded (seq !== searchSeq).
+async function scanPages(re, from, dir, seq) {
+  const n = doc.pageCount;
+  const t0 = performance.now();
+  for (let step = 0; step < n; step++) {
+    const p = (((from + dir * step) % n) + n) % n;
+    if (step > 0 && performance.now() - t0 > 150) {
+      setStatus(`Searching… page ${p + 1} / ${n}`);
+    }
+    let text;
+    try {
+      text = await doc.pageText(p);
+    } catch (err) {
+      console.error("search: page", p + 1, err);
+      continue;
+    }
+    if (seq !== searchSeq) return undefined;
+    if (!text.index) continue;
+    const ms = findMatches(text.index, re);
+    if (ms.length) return { page: p, ordinal: dir > 0 ? 0 : ms.length - 1, count: ms.length };
+  }
+  return null;
+}
+
+// Commit a pattern from the prompt: first match at or after the start of the
+// current page.
+async function runSearch(pattern) {
+  if (!doc) return;
+  const re = compileQuery(pattern);
+  if (!re) return;
+  const seq = ++searchSeq;
+  clearHighlights();
+  search = { re, pattern, page, ordinal: -1, hl: false };
+  const from = page;
+  const hit = await scanPages(re, from, 1, seq);
+  if (hit === undefined) return;
+  if (!hit) {
+    document.body.classList.remove("searching");
+    flashStatus(`Pattern not found: ${pattern}`, 2500);
+    return;
+  }
+  await showMatch(hit, hit.page < from, 1, seq);
+}
+
+// n (d = +1) / N (d = -1): the next / previous match after the current one,
+// crossing pages and wrapping. If the reader has moved to another page since
+// the last match, start from the top (n) or bottom (N) of the current page.
+async function searchStep(d) {
+  if (!doc) return;
+  if (!search) {
+    flashStatus("No previous search — press / to search");
+    return;
+  }
+  const s = search;
+  const seq = ++searchSeq;
+  let ms = [];
+  try {
+    const text = await doc.pageText(page);
+    if (text.index) ms = findMatches(text.index, s.re);
+  } catch (err) {
+    console.error("search:", err);
+  }
+  if (seq !== searchSeq) return;
+  const o = s.page === page && s.ordinal >= 0 ? s.ordinal + d : d > 0 ? 0 : ms.length - 1;
+  if (o >= 0 && o < ms.length) {
+    await showMatch({ page, ordinal: o, count: ms.length }, false, d, seq);
+    return;
+  }
+  const n = doc.pageCount;
+  const here = page;
+  const hit = await scanPages(s.re, (((here + d) % n) + n) % n, d, seq);
+  if (hit === undefined) return;
+  if (!hit) {
+    flashStatus(`Pattern not found: ${s.pattern}`, 2500);
+    return;
+  }
+  await showMatch(hit, d > 0 ? hit.page <= here : hit.page >= here, d, seq);
+}
+
+// Make `hit` the current match: go to its page (whose render applies the
+// highlights) or re-highlight this page, scroll the match into view, report it.
+async function showMatch(hit, wrapped, dir, seq) {
+  search.page = hit.page;
+  search.ordinal = hit.ordinal;
+  search.hl = true;
+  document.body.classList.add("searching");
+  if (hit.page !== page) await goto(hit.page);
+  else await applySearchHighlights();
+  if (seq !== searchSeq) return;
+  scrollToCurrentMatch();
+  const wrap = !wrapped
+    ? ""
+    : dir > 0
+      ? "    ·    search hit BOTTOM, continuing at TOP"
+      : "    ·    search hit TOP, continuing at BOTTOM";
+  flashStatus(
+    `/${search.pattern}    [${hit.ordinal + 1}/${hit.count} on page ${hit.page + 1}]${wrap}`,
+    2500
+  );
+}
+
+// Esc: hide the highlights but keep the pattern, so n/N resume (vim :nohlsearch).
+function hideSearchHighlights() {
+  if (search) search.hl = false;
+  clearHighlights();
+  document.body.classList.remove("searching");
+}
+
+// Restore every split span to its plain text.
+function clearHighlights() {
+  for (const [div, str] of hlDivs) div.textContent = str;
+  hlDivs = [];
+}
+
+// Highlight every match on the page whose text layer is in the DOM, marking the
+// current match with .current. Each affected span's text is split into plain
+// text nodes and <span class="search-hl"> wrappers.
+async function applySearchHighlights() {
+  clearHighlights();
+  if (!search || !search.hl || !curText) return;
+  const layer = curText;
+  let text;
+  try {
+    text = await doc.pageText(layer.page); // cached by the text-layer render
+  } catch (_) {
+    return;
+  }
+  if (curText !== layer || !search || !search.hl || !text.index) return;
+  clearHighlights(); // a concurrent call may have highlighted meanwhile
+  const strs = text.source.items.filter((it) => it.str !== undefined).map((it) => it.str);
+  const byItem = new Map(); // item index -> [{ start, end, current }] ascending
+  findMatches(text.index, search.re).forEach((m, mi) => {
+    const current = layer.page === search.page && mi === search.ordinal;
+    for (const r of matchToItemRanges(text.index, m)) {
+      let list = byItem.get(r.item);
+      if (!list) byItem.set(r.item, (list = []));
+      list.push({ start: r.start, end: r.end, current });
+    }
+  });
+  for (const [item, ranges] of byItem) {
+    const div = layer.textDivs[item];
+    const str = strs[item];
+    if (!div || str === undefined) continue;
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    for (const r of ranges) {
+      if (r.start > pos) frag.append(str.slice(pos, r.start));
+      const mark = document.createElement("span");
+      mark.className = r.current ? "search-hl current" : "search-hl";
+      mark.textContent = str.slice(r.start, r.end);
+      frag.append(mark);
+      pos = r.end;
+    }
+    if (pos < str.length) frag.append(str.slice(pos));
+    div.replaceChildren(frag);
+    hlDivs.push([div, str]);
+  }
+}
+
+function scrollToCurrentMatch() {
+  const el = textLayerEl.querySelector(".search-hl.current");
+  if (el) el.scrollIntoView({ block: "center", inline: "nearest" });
 }
 
 // ---------- table of contents (outline) popup ----------
@@ -538,6 +769,10 @@ async function openFile(file, handle) {
   page = Math.min(Math.max(record.page || 0, 0), doc.pageCount - 1);
 
   backStack = []; // saved positions belong to the previous document
+  search = null; // so does the last search; also cancel any page scan
+  searchSeq++;
+  document.body.classList.remove("searching");
+  closeSearchPrompt();
   hintEl.classList.add("hidden");
   document.title = `${file.name} — pdfreader`;
   await renderCurrent();
@@ -600,6 +835,9 @@ function setupLaunchQueue() {
 function onKeyDown(e) {
   const k = e.key;
   const ctrl = e.ctrlKey || e.metaKey;
+
+  // While the search prompt is open, its input handles every key itself.
+  if (searchPromptVisible()) return;
 
   // While the recent-files popup is open, keys navigate it (and nothing else).
   if (recentVisible()) {
@@ -672,7 +910,11 @@ function onKeyDown(e) {
     case "?": return done(e, toggleHelp);
     case "F1": return done(e, toggleHelp);
     case "q": return done(e, () => window.close());
-    case "Escape": return done(e, hideHelp);
+    // Esc closes Help if it is open; otherwise it hides the search highlights.
+    case "Escape": return done(e, () => (helpEl.classList.contains("show") ? hideHelp() : hideSearchHighlights()));
+    case "/": return done(e, openSearchPrompt);
+    case "n": return done(e, () => searchStep(1));
+    case "N": return done(e, () => searchStep(-1));
     case "Backspace": return done(e, goBack);
   }
 }
@@ -780,6 +1022,9 @@ const TOOLBAR_ACTIONS = {
   toc: toggleToc,
   theme: cyclePageTheme,
   help: toggleHelp,
+  search: openSearchPrompt,
+  searchprev: () => searchStep(-1),
+  searchnext: () => searchStep(1),
 };
 
 function setupToolbar() {
@@ -914,6 +1159,8 @@ async function init() {
   setupLaunchQueue();
 
   window.addEventListener("keydown", onKeyDown);
+  searchInputEl.addEventListener("keydown", onSearchInputKey);
+  searchInputEl.addEventListener("blur", closeSearchPrompt);
   setupDnD();
   setupToolbar();
   setupTouch();

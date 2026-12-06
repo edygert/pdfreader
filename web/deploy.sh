@@ -71,7 +71,7 @@ SYNC_OPTS=()
 [[ "${DRY_RUN:-}" == "1" ]] && SYNC_OPTS+=(--dryrun)
 
 # Never upload the scripts themselves or the README to the public site.
-COMMON_EXCLUDES=(--exclude ".DS_Store" --exclude "deploy.sh" --exclude "bootstrap-aws.sh" --exclude "README.md")
+COMMON_EXCLUDES=(--exclude ".DS_Store" --exclude "deploy.sh" --exclude "bootstrap-aws.sh" --exclude "README.md" --exclude "*.test.mjs")
 
 echo "==> Deploying $WEB_DIR -> s3://$BUCKET/${DEST_SUFFIX}  (region=$REGION${PROFILE:+ profile=$PROFILE})"
 

@@ -38,11 +38,14 @@
       <button data-act="zoomin" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
       <button data-act="fitwidth" type="button" aria-label="Fit width" title="Fit width (Shift+W)">↔</button>
       <span class="tb-sep"></span>
+      <button data-act="searchprev" type="button" aria-label="Previous match" title="Previous match (N)">▲</button>
+      <button data-act="searchnext" type="button" aria-label="Next match" title="Next match (n)">▼</button>
       <button data-act="more" type="button" aria-label="More" title="More" aria-expanded="false">⋯</button>
       <div id="tb-more" role="menu" aria-label="More actions">
         <button data-act="fitheight" type="button" role="menuitem">Fit height</button>
         <button data-act="rotate" type="button" role="menuitem">Rotate</button>
         <button data-act="toc" type="button" role="menuitem">Contents</button>
+        <button data-act="search" type="button" role="menuitem">Search</button>
         <button data-act="theme" type="button" role="menuitem">Page color</button>
         <button data-act="help" type="button" role="menuitem">Help</button>
       </div>
@@ -50,6 +53,12 @@
 
     <button id="install" type="button">⬇ Install app</button>
     <div id="status"></div>
+    <!-- Vim-style search command line; replaces #status while open (/ key). -->
+    <div id="search-line" hidden>
+      <label for="search-input">/</label>
+      <input id="search-input" type="search" autocomplete="off" autocapitalize="off"
+             spellcheck="false" enterkeyhint="search" aria-label="Search text" />
+    </div>
     <div id="help" role="dialog" aria-label="Keyboard shortcuts"></div>
     <div id="toc" role="dialog" aria-label="Table of contents"></div>
     <div id="recent" role="dialog" aria-label="Recent files"></div>

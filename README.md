@@ -37,6 +37,9 @@ per file, and are driven entirely from the keyboard.
 | Recent files (last 10) | `Shift+O` |
 | Go to page | `:` |
 | Table of contents | `c` |
+| Search text, smartcase (PWA) | `/` |
+| Next / previous match (PWA) | `n` / `Shift+N` |
+| Hide search highlights (PWA) | `Esc` |
 | Back after following a link (PWA) | `Backspace`, `Alt+←` |
 | Next page | `Ctrl-f`, `Ctrl-→`, `Space`, `PageDown` |
 | Previous page | `Ctrl-b`, `Ctrl-←`, `PageUp` |

@@ -2,6 +2,7 @@
 // Mirrors the standalone document.py: scale 1.0 == 72 DPI == 1px per point.
 
 import * as pdfjsLib from "./vendor/pdfjs/pdf.js";
+import { buildPageIndex } from "./search.js";
 
 const { TextLayer } = pdfjsLib;
 const VENDOR = new URL("./vendor/pdfjs/", import.meta.url);
@@ -69,6 +70,7 @@ export class PdfDoc {
   constructor(doc) {
     this._doc = doc;
     this._pages = new Map(); // index (0-based) -> PDFPageProxy
+    this._text = new Map(); // index (0-based) -> Promise<{ source, copyable, index }>
     this._task = null;
   }
 
@@ -120,19 +122,39 @@ export class PdfDoc {
   //     the caller sets `--scale-factor` (= scale) on it and swaps it into the
   //     DOM. Built detached (not into a shared node) so overlapping renders
   //     can't interleave their spans — only the latest result gets swapped in.
+  //   - textDivs: the layer's spans, one per text item that has a `str`, in
+  //     item order — so span i is item i of pageText()'s search index.
   async renderText(index, scale, rotation = 0) {
     const page = await this._page(index);
-    const source = await page.getTextContent();
-    const text = source.items
-      .map((it) => (it.str === undefined ? "" : it.str))
-      .join("");
-    if (!isCopyableText(text)) return { copyable: false, container: null };
+    const { source, copyable } = await this.pageText(index);
+    if (!copyable) return { copyable: false, container: null, textDivs: [] };
     const viewport = page.getViewport({ scale, rotation: page.rotate + rotation });
     const container = document.createElement("div");
     container.className = "textLayer";
     const layer = new TextLayer({ textContentSource: source, container, viewport });
     await layer.render();
-    return { copyable: true, container };
+    return { copyable: true, container, textDivs: layer.textDivs };
+  }
+
+  // Extracted text of page `index`, cached per page and shared by the text layer
+  // and search: { source, copyable, index }. source is PDF.js's TextContent;
+  // copyable is false for glyph-index garbage (see isCopyableText), in which case
+  // index is null; otherwise index is search.js's buildPageIndex() over the items
+  // that carry a `str` (the same items the TextLayer turns into spans).
+  async pageText(index) {
+    let entry = this._text.get(index);
+    if (!entry) {
+      entry = (async () => {
+        const page = await this._page(index);
+        const source = await page.getTextContent();
+        const strItems = source.items.filter((it) => it.str !== undefined);
+        const copyable = isCopyableText(strItems.map((it) => it.str).join(""));
+        return { source, copyable, index: copyable ? buildPageIndex(strItems) : null };
+      })();
+      this._text.set(index, entry);
+      entry.catch(() => this._text.delete(index)); // allow a retry after failure
+    }
+    return entry;
   }
 
   // Resolve a PDF destination (named or explicit) to { page, top }: page is a

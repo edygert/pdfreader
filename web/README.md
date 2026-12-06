@@ -208,6 +208,9 @@ default). File handling only works once the PWA is installed.
 | Recent files (last 10) | `Shift+O` |
 | Go to page | `:` |
 | Table of contents | `c` |
+| Search text (whole document, wraps; smartcase: case-insensitive unless the pattern has an uppercase letter) | `/` |
+| Next / previous match | `n` / `Shift+N` |
+| Hide search highlights (`n`/`N` show them again) | `Esc` |
 | Back after following a link | `Backspace`, `Alt+←` |
 | Next / previous page | `Ctrl-f` / `Ctrl-b` (also Space/PageDown, PageUp, Ctrl-→/←) |
 | First / last page | `gg` / `G` (also Home / End) |
@@ -235,7 +238,9 @@ No keyboard required (e.g. on iPad). All gestures act on the page area:
 | Drag (one finger) | Pan, when the page is zoomed past the window |
 
 The toolbar holds every other action (open, recent, go-to-page, zoom, fit,
-rotate, contents, page color, help); less-used items live under the **⋯** menu.
+rotate, contents, search, page color, help); less-used items live under the **⋯** menu.
+While search highlights are shown, **▲** / **▼** buttons step to the previous /
+next match.
 It's shown at startup so **Open** is reachable, then auto-hides while reading —
 tap the center to bring it back. When the page is zoomed wider than the window,
 horizontal drags pan instead of turning pages, so swipe/edge-tap page-turns

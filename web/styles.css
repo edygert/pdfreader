@@ -113,6 +113,18 @@ canvas.hiddenCanvasElement {
 .textLayer ::selection {
   background: rgba(127, 209, 255, 0.4);
 }
+/* Search matches: inline wrappers inside text-layer spans (app.js
+   applySearchHighlights). Override the absolute positioning that
+   `.textLayer span` gives every span, so they flow with the glyphs. The page
+   theme filters apply only to the #page canvas, so these colors are unaffected. */
+.textLayer span.search-hl {
+  position: static;
+  background: rgba(255, 210, 0, 0.45);
+  border-radius: 2px;
+}
+.textLayer span.search-hl.current {
+  background: rgba(255, 120, 0, 0.65);
+}
 
 /* Link overlay: one absolutely-positioned <a> per PDF /Link annotation, above
    the text layer. The layer itself ignores the pointer so text selection works
@@ -205,6 +217,32 @@ body[data-page-theme="dark"] #viewport {
   border-top: 1px solid #000;
 }
 
+/* Search command line (/ key): takes the status line's place and metrics. */
+#search-line {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg);
+  color: #cccccc;
+  padding: 3px 10px;
+  font-size: calc(13px * var(--ui-scale));
+  border-top: 1px solid #000;
+}
+#search-line[hidden] {
+  display: none;
+}
+#search-line input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  color: #eeeeee;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 2px 0;
+}
+
 /* Touch toolbar — a floating pill above the status line. Hidden by default and
    revealed via .show (center tap, or auto-shown when no document is open). It
    overlays (position: fixed) so it never reshapes the #viewport render area,
@@ -251,6 +289,11 @@ body[data-page-theme="dark"] #viewport {
 }
 #toolbar button:active {
   background: #3d6fa5;
+}
+/* Previous/next match buttons: shown only while search highlights are on. */
+body:not(.searching) #toolbar [data-act="searchprev"],
+body:not(.searching) #toolbar [data-act="searchnext"] {
+  display: none;
 }
 #tb-page {
   font-size: calc(14px * var(--ui-scale)) !important;

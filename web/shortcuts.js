@@ -6,6 +6,9 @@ export const SHORTCUTS = [
   ["Recent files", ["Shift O"]],
   ["Go to page", [":"]],
   ["Table of contents", ["c"]],
+  ["Search text (smartcase)", ["/"]],
+  ["Next / previous match", ["n", "Shift n"]],
+  ["Hide search highlights", ["Esc"]],
   ["Back (after following a link)", ["Backspace", "Alt ←"]],
   ["Next page", ["→", "Ctrl f", "Ctrl →", "Space", "PageDown"]],
   ["Previous page", ["←", "Ctrl b", "Ctrl ←", "PageUp"]],
@@ -32,11 +35,12 @@ export const TOUCH = [
   ["Turn page", "Tap left / right edge, or swipe ◀ ▶"],
   ["Zoom", "Pinch in / out"],
   ["Pan", "Drag with one finger (when zoomed in)"],
+  ["Search", "⋯ → Search; ▲ ▼ step through matches"],
   ["Everything else", "Use the on-screen toolbar"],
 ];
 
 export const CHEATS =
-  "o open · O recent · : goto · Ctrl-f/b page · hjkl pan · " +
+  "o open · O recent · : goto · / search · Ctrl-f/b page · hjkl pan · " +
   "W/H fit · f scale · +/- zoom · r/R rotate · ? help · q quit";
 
 export function helpHTML() {
@@ -58,6 +62,8 @@ export function helpHTML() {
     <p class="dim">← → turn pages; ↑ ↓ / hjkl pan when the page is zoomed past the window.
     Click a link in the PDF to follow it; <kbd>Backspace</kbd> returns.
     Select text with the mouse; <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> <kbd>C</kbd> copies it.
+    <kbd>/</kbd> searches the whole document, wrapping at the ends; the match is
+    case-insensitive unless the pattern contains an uppercase letter.
     Press <kbd>?</kbd> or <kbd>Esc</kbd> to close.</p>
   </div>`;
 }

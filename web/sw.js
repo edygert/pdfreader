@@ -20,6 +20,7 @@ const CORE = [
   "./pdf.js",
   "./state.js",
   "./shortcuts.js",
+  "./search.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
   "./icons/icon-192.png",
