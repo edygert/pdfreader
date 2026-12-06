@@ -1,5 +1,7 @@
 // Canonical shortcut list + one-line cheat sheet. Single source of truth, used
-// to render the help overlay and the status-line cheats. Mirrors help.py.
+// to render the help overlay and the status-line cheats. The deprecated desktop
+// app's help.py lists the same keys minus the PWA-only ones (links, search);
+// there, ← → pan instead of turning pages.
 
 export const SHORTCUTS = [
   ["Open file", ["o", "drag-drop"]],

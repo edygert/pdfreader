@@ -212,9 +212,9 @@ default). File handling only works once the PWA is installed.
 | Next / previous match | `n` / `Shift+N` |
 | Hide search highlights (`n`/`N` show them again) | `Esc` |
 | Back after following a link | `Backspace`, `Alt+←` |
-| Next / previous page | `Ctrl-f` / `Ctrl-b` (also Space/PageDown, PageUp, Ctrl-→/←) |
+| Next / previous page | `Ctrl-f` / `Ctrl-b` (also →/←, Space/PageDown, PageUp, Ctrl-→/←) |
 | First / last page | `gg` / `G` (also Home / End) |
-| Pan | `h` `j` `k` `l`, arrows, touchpad |
+| Pan | `h` `j` `k` `l`, ↑/↓, touchpad |
 | Zoom page | `+` / `=` , `-` |
 | Fit width / height | `Shift+W` / `Shift+H` |
 | Custom scale | `f` |
@@ -223,6 +223,20 @@ default). File handling only works once the PWA is installed.
 | UI text size | `Ctrl +` / `Ctrl -` / `Ctrl 0` |
 | Help | `?` / `F1` |
 | Close | `q` |
+
+## Tests
+
+From the repo root:
+
+```bash
+node --test web/search.test.mjs   # unit tests for search.js (no package.json needed)
+uv run --no-project --with playwright python -I tests/e2e_search.py [PDF] [PAGE]
+```
+
+The second command drives the app in headless Chromium: it serves this folder on
+a free localhost port, opens `PDF` at `PAGE`, and checks `/`, `n`, `N`, `Esc`,
+the highlights and the toolbar buttons. See the top of `tests/e2e_search.py` for
+its defaults. `deploy.sh` does not upload `*.test.mjs` files.
 
 ## Touch controls
 
